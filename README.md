@@ -43,11 +43,15 @@ and fixes what can be fixed automatically.
 | Crosses repos and registries | no | no | no | no | **yes** (npm → PyPI → cloud) |
 | Proves exploitability | no | yes (app) | no | no | **yes**, safe canary drill |
 
+[![ci](https://github.com/elqahtani/wormpath/actions/workflows/ci.yml/badge.svg)](https://github.com/elqahtani/wormpath/actions/workflows/ci.yml)
+
 ## Install
 
 ```sh
 go install github.com/elqahtani/wormpath/cmd/wormpath@latest   # or: make build
 ```
+
+Prebuilt binaries for Linux, macOS and Windows are on the [releases page](https://github.com/elqahtani/wormpath/releases).
 
 ## Usage
 
@@ -74,6 +78,28 @@ make build && ./bin/wormpath scan lab/org
 ./bin/wormpath scan lab/org-fixed  # the same org, hardened: 0 credential-theft paths
 ./scripts/demo.sh                 # booth demo: scan → graph → fix → hardened → canary drill
 ```
+
+## GitHub Action
+
+```yaml
+jobs:
+  wormpath:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write   # upload SARIF to code scanning
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: elqahtani/wormpath@v0.1.1
+        with:
+          path: .            # repo dir, or a dir of repos
+          fail-on: critical  # critical | high | medium | low | none
+```
+
+Findings show up under **Security → Code scanning**, and the text report is written to the job summary.
+See [`examples/wormpath.yml`](examples/wormpath.yml).
 
 ## What it detects
 
