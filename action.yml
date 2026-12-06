@@ -9,10 +9,10 @@ inputs:
     description: Repository directory (or a directory of repositories) to scan.
     default: "."
   fail-on:
-    description: Fail the step if a finding at or above this severity exists (critical | high | medium | low | none).
+    description: "Fail the step if a finding at or above this severity exists: critical, high, medium, low or none."
     default: critical
   upload-sarif:
-    description: Upload results to GitHub code scanning (needs `security-events: write`).
+    description: "Upload results to GitHub code scanning (needs `security-events: write`)."
     default: "true"
 runs:
   using: composite

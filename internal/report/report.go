@@ -7,7 +7,7 @@ import (
 )
 
 // Version is the tool version shown in reports.
-var Version = "0.1.0"
+var Version = "0.1.1"
 
 // Result bundles everything a reporter needs.
 type Result struct {
