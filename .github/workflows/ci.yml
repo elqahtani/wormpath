@@ -1,0 +1,31 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: go vet ./...
+      - run: go test ./...
+      - run: go build -trimpath -o bin/wormpath ./cmd/wormpath
+      - name: Lab regression (vulnerable org must be flagged, hardened org must have no critical/high)
+        run: |
+          set +e
+          ./bin/wormpath scan lab/org --no-color --fail-on critical > /dev/null; test $? -eq 3 || { echo "lab/org should fail"; exit 1; }
+          set -e
+          ./bin/wormpath scan lab/org-fixed --no-color --fail-on high
+      - name: Dogfood - scan this repository
+        run: ./bin/wormpath scan . --no-color --verbose --fail-on high
