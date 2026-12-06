@@ -188,3 +188,16 @@ func TestLabFixedHasNoCredentialPaths(t *testing.T) {
 		}
 	}
 }
+
+func TestGuardWrappedNpmStillRunsDependencyCode(t *testing.T) {
+	no := func(string) bool { return false }
+	for _, run := range []string{
+		`wormpath guard npm --log g.jsonl -- ci`,
+		`"$GITHUB_WORKSPACE/bin/wormpath" guard npm -- install esbuild`,
+	} {
+		ex := DetectExecs(&model.Step{Run: run}, "", &model.Repo{}, no)
+		if len(ex) != 1 || ex[0].Kind != ExecInstallHook {
+			t.Fatalf("%q: expected one install-hook exec, got %+v", run, ex)
+		}
+	}
+}

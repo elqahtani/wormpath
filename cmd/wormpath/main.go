@@ -15,6 +15,7 @@ import (
 	"github.com/elqahtani/wormpath/internal/collect"
 	"github.com/elqahtani/wormpath/internal/drill"
 	"github.com/elqahtani/wormpath/internal/fix"
+	"github.com/elqahtani/wormpath/internal/guard"
 	"github.com/elqahtani/wormpath/internal/manifest"
 	"github.com/elqahtani/wormpath/internal/model"
 	"github.com/elqahtani/wormpath/internal/report"
@@ -28,6 +29,7 @@ Usage:
   wormpath drill init [--out dir]        generate safe canary packages (npm + PyPI)
   wormpath drill report <log>...         summarise canary output from CI logs
   wormpath collect github --org <org> | --repo <owner/name> [--out dir] [--limit n]
+  wormpath guard npm|snapshot|check      watch install scripts and CI runners at runtime
   wormpath rules                         list checks
   wormpath version
 
@@ -35,6 +37,13 @@ Run 'wormpath <command> -h' for flags.
 `
 
 func main() {
+	// npm calls its script shell as `<shell> -c <command>`: act as the guard shell.
+	if len(os.Args) > 1 && os.Args[1] == guard.SandboxArg {
+		os.Exit(guard.SandboxExec(os.Args[2:]))
+	}
+	if guard.IsShellInvocation(os.Args[1:]) {
+		os.Exit(guard.RunShell(os.Args[1:]))
+	}
 	if len(os.Args) < 2 {
 		fmt.Fprint(os.Stderr, usage)
 		os.Exit(2)
@@ -50,6 +59,8 @@ func main() {
 		err = cmdDrill(os.Args[2:])
 	case "collect":
 		err = cmdCollect(os.Args[2:])
+	case "guard":
+		code, err = cmdGuard(os.Args[2:])
 	case "rules":
 		for _, r := range analyze.Rules {
 			fmt.Printf("%s  %s\n       %s\n       fix: %s\n\n", r.ID, r.Title, r.Help, r.Fix)
