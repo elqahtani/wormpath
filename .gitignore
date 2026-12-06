@@ -1,0 +1,5 @@
+bin/
+out/
+corpus/
+*.jsonl
+wormpath-canary/

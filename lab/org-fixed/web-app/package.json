@@ -1,0 +1,6 @@
+{
+  "name": "web-app",
+  "private": true,
+  "scripts": { "build": "next build" },
+  "dependencies": { "@lab/ui-lib": "^2.4.0", "next": "^15.1.0", "react": "^19.0.0" }
+}

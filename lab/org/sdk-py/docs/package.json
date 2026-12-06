@@ -1,0 +1,6 @@
+{
+  "name": "lab-sdk-docs",
+  "private": true,
+  "scripts": { "build": "vitepress build" },
+  "dependencies": { "@lab/ui-lib": "^2.4.0", "vitepress": "^1.5.0" }
+}

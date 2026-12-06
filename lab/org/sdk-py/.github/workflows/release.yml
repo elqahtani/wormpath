@@ -1,0 +1,33 @@
+name: release
+on:
+  release:
+    types: [published]
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build docs
+        run: |
+          cd docs
+          npm ci
+          npm run build
+      - name: Deploy docs
+        run: ./scripts/push-docs.sh
+        env:
+          DOCS_BOT_PAT: ${{ secrets.DOCS_BOT_PAT }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: |
+          python -m pip install build
+          python -m build
+      - uses: pypa/gh-action-pypi-publish@release/v1

@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WormPath report</title>
+<style>
+:root{--bg:#fbfaf7;--panel:#ffffff;--ink:#1d1d1f;--muted:#6b6b73;--line:#e4e1da;--crit:#b42318;--high:#d4380d;--med:#b7791f;--low:#6b6b73;
+--ext:#b42318;--job:#2f5fb3;--pkg:#8a3ffc;--cred:#a86b00;--ok:#1f7a4d;--chip:#f2efe8}
+@media (prefers-color-scheme: dark){:root{--bg:#141416;--panel:#1c1c20;--ink:#ececf0;--muted:#9a9aa3;--line:#2e2e35;--crit:#ff6b5e;--high:#ff8a4c;--med:#f2b84b;--low:#9a9aa3;
+--ext:#ff6b5e;--job:#7aa7ff;--pkg:#c39bff;--cred:#f2b84b;--ok:#5fd39a;--chip:#26262c}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1200px;margin:0 auto;padding:28px 16px 64px}
+h1{font-size:22px;margin:0}h2{font-size:16px;margin:32px 0 12px;letter-spacing:.02em}
+.sub{color:var(--muted);margin:4px 0 20px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px}
+.card b{display:block;font-size:26px;font-variant-numeric:tabular-nums}.card span{color:var(--muted);font-size:12px}
+.score.bad b{color:var(--crit)}.score.mid b{color:var(--med)}.score.good b{color:var(--ok)}
+.graph{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:auto;max-height:70vh}
+svg text{fill:var(--ink);font-size:12px}svg .k{fill:var(--muted);font-size:10.5px}
+.n rect{fill:var(--panel);stroke-width:1.6}.n.external rect{stroke:var(--ext)}.n.job rect{stroke:var(--job)}.n.package rect{stroke:var(--pkg)}.n.credential rect{stroke:var(--cred)}
+.e{fill:none;stroke:var(--muted);stroke-width:1.4;opacity:.55}.e.medium{stroke-dasharray:5 4}
+.e.steals-publish-credential,.e.poisons-build-artifact{stroke:var(--crit);opacity:.85}.e.installed-by{stroke:var(--pkg)}
+.dim{opacity:.12}.hl{opacity:1!important;stroke-width:2.6}
+.legend{display:flex;flex-wrap:wrap;gap:14px;color:var(--muted);font-size:12px;margin:8px 0}
+.dot{display:inline-block;width:10px;height:10px;border-radius:3px;border:2px solid;margin-right:5px;vertical-align:-1px}
+.chain{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin:8px 0;overflow-x:auto}
+.chain .hops{font-weight:700;color:var(--pkg);margin-right:8px}
+.step{display:inline-block;white-space:nowrap}.arrow{color:var(--muted);margin:0 6px;font-size:12px}
+.pill{display:inline-block;padding:1px 8px;border-radius:999px;background:var(--chip);font-size:12.5px}
+.pill.external{color:var(--ext)}.pill.job{color:var(--job)}.pill.package{color:var(--pkg);font-weight:600}.pill.credential{color:var(--cred)}
+table{width:100%;border-collapse:collapse;background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+th,td{text-align:left;padding:10px 12px;border-top:1px solid var(--line);vertical-align:top}th{border-top:0;color:var(--muted);font-weight:600;font-size:12px}
+.sev{font-weight:700;font-size:12px;text-transform:uppercase}.sev.critical{color:var(--crit)}.sev.high{color:var(--high)}.sev.medium{color:var(--med)}.sev.low{color:var(--low)}
+td ul{margin:6px 0 0;padding-left:18px;color:var(--muted);font-size:12.5px}code{font-size:12.5px}
+details summary{cursor:pointer;color:var(--muted);font-size:12.5px;margin-top:6px}
+.wrap{overflow-x:auto}
+footer{color:var(--muted);font-size:12px;margin-top:40px}
+</style>
+</head>
+<body>
+<main>
+<h1>WormPath report</h1>
+<p class="sub">If any one of your dependencies turns malicious, this is how far it can spread. WormPath {{.R.Version}} · {{.R.Summary.Repos}} repos · {{.R.Summary.Workflows}} workflows · {{.R.Summary.Jobs}} jobs</p>
+
+<div class="cards">
+  <div class="card score {{if lt .R.Summary.ReadinessScore 50}}bad{{else if lt .R.Summary.ReadinessScore 80}}mid{{else}}good{{end}}"><b>{{.R.Summary.ReadinessScore}}/100</b><span>worm readiness score</span></div>
+  <div class="card"><b>{{.R.Summary.ExposedPkgs}}</b><span>packages a worm can re-publish</span></div>
+  <div class="card"><b>{{.R.Summary.ExposedCreds}}</b><span>credentials reachable</span></div>
+  <div class="card"><b>{{.R.Summary.MaxHops}}</b><span>max propagation hops</span></div>
+  <div class="card"><b>{{.R.Summary.TheftPaths}}</b><span>credential-theft paths</span></div>
+  <div class="card"><b>{{.R.Summary.PoisonPaths}}</b><span>artifact / cache / runner poisoning paths</span></div>
+  <div class="card"><b>{{.R.Summary.ExecJobs}}/{{.R.Summary.Jobs}}</b><span>jobs running dependency code</span></div>
+</div>
+
+<h2>Propagation graph</h2>
+<div class="legend">
+  <span><i class="dot" style="border-color:var(--ext)"></i>patient zero</span>
+  <span><i class="dot" style="border-color:var(--job)"></i>CI job running dependency code</span>
+  <span><i class="dot" style="border-color:var(--pkg)"></i>package the worm can publish</span>
+  <span><i class="dot" style="border-color:var(--cred)"></i>credential reachable</span>
+  <span>dashed = medium confidence · hover a node to trace</span>
+</div>
+<div class="graph"><svg id="g" role="img" aria-label="Propagation graph"></svg></div>
+
+{{if .Chains}}
+<h2>Propagation paths</h2>
+{{range .Chains}}<div class="chain"><span class="hops">{{.Hops}} hop{{if ne .Hops 1}}s{{end}}</span>{{range $i, $n := .Nodes}}{{if $i}}<span class="arrow">→</span>{{end}}<span class="step"><span class="pill {{$n.Kind}}">{{if eq $n.Kind "package"}}{{$n.Sub}}:{{end}}{{$n.Label}}</span></span>{{end}}</div>
+{{end}}{{end}}
+
+<h2>Findings</h2>
+{{if .R.Findings}}
+<div class="wrap"><table>
+<tr><th>Severity</th><th>Rule</th><th>Where</th><th>What</th></tr>
+{{range .R.Findings}}<tr>
+<td><span class="sev {{.Severity}}">{{.Severity}}</span></td>
+<td><code>{{.RuleID}}</code></td>
+<td><code>{{.Repo}}/{{.File}}{{if .Line}}:{{.Line}}{{end}}</code>{{if .Job}}<br><span class="k">job {{.Job}}</span>{{end}}</td>
+<td><b>{{.Title}}</b><br>{{.Message}}{{if .Evidence}}<ul>{{range .Evidence}}<li>{{.}}</li>{{end}}</ul>{{end}}
+<details><summary>How to fix</summary>{{(rule .RuleID).Fix}}</details></td>
+</tr>{{end}}
+</table></div>
+{{else}}<p>No propagation paths found.</p>{{end}}
+
+<footer>Generated by WormPath. Static analysis: paths marked "same-job" assume dependency code can read secrets of later steps in the same job (/proc environ, Runner.Worker memory). Prove paths with <code>wormpath drill</code>.</footer>
+</main>
+<script>
+const G = {{.Graph}};
+const svg = document.getElementById('g');
+const NS = 'http://www.w3.org/2000/svg';
+const W = 210, H = 50;
+svg.setAttribute('width', G.width); svg.setAttribute('height', G.height);
+svg.setAttribute('viewBox', `0 0 ${G.width} ${G.height}`);
+const pos = {}; (G.nodes||[]).forEach(n => pos[n.id] = n);
+const el = (t, a) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); return e; };
+const edgeEls = [];
+(G.edges||[]).forEach(e => {
+  const a = pos[e.from], b = pos[e.to]; if (!a || !b) return;
+  const x1 = a.X + W, y1 = a.Y + H/2, x2 = b.X, y2 = b.Y + H/2, dx = Math.max(40, (x2-x1)/2);
+  const p = el('path', {d: `M${x1},${y1} C${x1+dx},${y1} ${x2-dx},${y2} ${x2},${y2}`, class: `e ${e.kind} ${e.confidence}`});
+  const t = el('title', {}); t.textContent = `${e.kind} (${e.confidence})\n${e.detail}`; p.appendChild(t);
+  svg.appendChild(p); edgeEls.push({e, p});
+});
+const icon = {external:'☣', job:'⚙', package:'📦', credential:'🔑'};
+const nodeEls = {};
+(G.nodes||[]).forEach(n => {
+  const g = el('g', {class: `n ${n.kind}`, transform: `translate(${n.X},${n.Y})`, tabindex: 0});
+  g.appendChild(el('rect', {width: W, height: H, rx: 9}));
+  const t1 = el('text', {x: 10, y: 21}); t1.textContent = `${icon[n.kind]||''} ${(n.kind==='package'? n.sub+':' : '') + n.label}`.slice(0, 34);
+  const t2 = el('text', {x: 10, y: 39, class: 'k'}); t2.textContent = (n.kind==='package' ? 're-publishable package' : (n.sub||'')).slice(0, 36);
+  const tt = el('title', {}); tt.textContent = `${n.label}\n${n.sub||''}`;
+  g.append(t1, t2, tt); svg.appendChild(g); nodeEls[n.id] = g;
+  const trace = on => {
+    // highlight everything reachable from / leading to this node
+    const fwd = new Set([n.id]), back = new Set([n.id]);
+    let changed = true;
+    while (changed) { changed = false; for (const {e} of edgeEls) {
+      if (fwd.has(e.from) && !fwd.has(e.to)) { fwd.add(e.to); changed = true; }
+      if (back.has(e.to) && !back.has(e.from)) { back.add(e.from); changed = true; } } }
+    const keep = new Set([...fwd, ...back]);
+    for (const id in nodeEls) nodeEls[id].classList.toggle('dim', on && !keep.has(id));
+    for (const {e, p} of edgeEls) { const k = (fwd.has(e.from) && fwd.has(e.to)) || (back.has(e.from) && back.has(e.to));
+      p.classList.toggle('dim', on && !k); p.classList.toggle('hl', on && k); }
+  };
+  g.addEventListener('mouseenter', () => trace(true)); g.addEventListener('mouseleave', () => trace(false));
+  g.addEventListener('focus', () => trace(true)); g.addEventListener('blur', () => trace(false));
+});
+</script>
+</body>
+</html>

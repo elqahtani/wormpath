@@ -1,0 +1,7 @@
+{
+  "name": "@lab/hardened",
+  "version": "0.3.0",
+  "packageManager": "pnpm@10.4.0",
+  "scripts": { "build": "tsc -p ." },
+  "devDependencies": { "typescript": "^5.7.0" }
+}

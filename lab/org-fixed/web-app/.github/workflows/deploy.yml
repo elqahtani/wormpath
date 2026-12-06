@@ -1,0 +1,45 @@
+name: deploy
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts && npm run build
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: "pip install --only-binary :all: -r requirements.txt --target vendor"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bundle
+          path: .
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: bundle
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::123456789012:role/web-app-deploy
+          aws-region: ap-southeast-3
+      - name: Deploy
+        run: ./deploy.sh
+        env:
+          DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}

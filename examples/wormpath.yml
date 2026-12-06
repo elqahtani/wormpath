@@ -1,0 +1,22 @@
+# Example: .github/workflows/wormpath.yml
+name: wormpath
+on:
+  pull_request:
+    paths: [".github/workflows/**", "**/package.json", "**/pyproject.toml", "**/requirements*.txt"]
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: elqahtani/wormpath@v0.1.0
+        with:
+          fail-on: critical

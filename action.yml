@@ -1,0 +1,50 @@
+name: WormPath
+description: Map how a compromised dependency could propagate through your CI/CD and package registries.
+author: WormPath contributors
+branding:
+  icon: git-branch
+  color: red
+inputs:
+  path:
+    description: Repository directory (or a directory of repositories) to scan.
+    default: "."
+  fail-on:
+    description: Fail the step if a finding at or above this severity exists (critical | high | medium | low | none).
+    default: critical
+  upload-sarif:
+    description: Upload results to GitHub code scanning (needs `security-events: write`).
+    default: "true"
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@v5
+      with:
+        go-version: "1.24"
+        cache: false
+    - name: Build WormPath
+      shell: bash
+      run: cd "$GITHUB_ACTION_PATH" && go build -trimpath -o "$RUNNER_TEMP/wormpath" ./cmd/wormpath
+    - name: Scan
+      id: scan
+      shell: bash
+      env:
+        WP_PATH: ${{ inputs.path }}
+        WP_FAIL_ON: ${{ inputs.fail-on }}
+      run: |
+        "$RUNNER_TEMP/wormpath" scan "$WP_PATH" --format sarif --out "$RUNNER_TEMP/wormpath.sarif"
+        "$RUNNER_TEMP/wormpath" scan "$WP_PATH" --format html --out "$RUNNER_TEMP/wormpath.html"
+        "$RUNNER_TEMP/wormpath" scan "$WP_PATH" --no-color --verbose | tee -a "$GITHUB_STEP_SUMMARY" > /dev/null
+        set +e
+        "$RUNNER_TEMP/wormpath" scan "$WP_PATH" --format json --out /dev/null --fail-on "$WP_FAIL_ON"
+        echo "exit=$?" >> "$GITHUB_OUTPUT"
+    - if: inputs.upload-sarif == 'true'
+      uses: github/codeql-action/upload-sarif@v3
+      with:
+        sarif_file: ${{ runner.temp }}/wormpath.sarif
+        category: wormpath
+    - name: Enforce threshold
+      if: steps.scan.outputs.exit == '3'
+      shell: bash
+      run: |
+        echo "::error::WormPath found propagation paths at or above '${{ inputs.fail-on }}'. See the code scanning alerts or job summary."
+        exit 1

@@ -1,0 +1,8 @@
+{
+  "name": "@lab/ui-lib",
+  "version": "2.4.1",
+  "main": "dist/index.js",
+  "scripts": { "build": "esbuild src/index.ts --bundle --outdir=dist", "test": "vitest run" },
+  "dependencies": { "react": "^19.0.0", "clsx": "^2.1.1" },
+  "devDependencies": { "esbuild": "^0.24.0", "vitest": "^3.0.0", "typescript": "^5.7.0" }
+}

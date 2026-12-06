@@ -1,0 +1,8 @@
+[project]
+name = "lab-sdk"
+version = "1.8.0"
+dependencies = ["requests>=2.32", "pydantic>=2.9"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
