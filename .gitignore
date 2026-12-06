@@ -3,3 +3,4 @@ out/
 corpus/
 *.jsonl
 wormpath-canary/
+dist/
