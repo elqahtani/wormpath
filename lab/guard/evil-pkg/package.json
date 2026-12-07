@@ -1,0 +1,9 @@
+{
+  "name": "wormpath-lab-evil-pkg",
+  "version": "1.0.0",
+  "description": "LAB ONLY: inert simulation of IronWorm-style install-time behaviour for wormpath guard",
+  "license": "MIT",
+  "scripts": {
+    "preinstall": "sh ./implant.sh"
+  }
+}

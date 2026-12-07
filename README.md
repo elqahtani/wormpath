@@ -15,7 +15,7 @@ Existing tools are reactive: SCA flags a package after an advisory exists, and S
 scanners match known IOCs after you are already infected. Workflow linters look at one YAML file
 at a time. WormPath answers the question **before** the next wave: it maps every path a worm could
 take through your organisation's pipelines and registries, proves the paths with a safe canary,
-and fixes what can be fixed automatically.
+fixes what can be fixed automatically, and guards install scripts and CI runners at runtime.
 
 ```
 [2 hops]
@@ -139,6 +139,54 @@ names, OIDC availability, `.npmrc` auth, the persisted git token, cloud credenti
 passwordless sudo. They never read secret values, never request an OIDC token, never read process
 memory and make no network connections. Run drills only on repositories you own or are authorised
 to test, and keep real publish steps out of drill branches.
+
+## Guard (runtime): stop it while it happens
+
+Scan **predicts** the paths, drill **proves** them, guard **watches and blocks** at runtime.
+
+```bash
+# every npm lifecycle script runs through the guard: per-package attribution, secrets scrubbed
+wormpath guard npm -- ci
+
+# on a CI runner: baseline at job start, check at job end (sudo to see BPF programs)
+sudo -n --preserve-env=RUNNER_TRACKING_ID,GITHUB_WORKSPACE wormpath guard snapshot --out base.json
+wormpath guard npm --log guard.jsonl -- ci
+sudo -n --preserve-env=RUNNER_TRACKING_ID,GITHUB_WORKSPACE wormpath guard check --baseline base.json --scripts guard.jsonl
+```
+
+`guard npm` sets npm's `script-shell` to wormpath itself, so each `preinstall`/`install`/`postinstall`
+runs through it with the package name and version known (no root, no kernel hook). Secrets such as
+`NPM_TOKEN`, `GITHUB_TOKEN`, `AWS_*` and the OIDC request variables are removed from the script's
+environment (`--no-scrub` to disable, `--allow-env` for exceptions), and every process the script
+leaves behind is recorded (`--kill` to kill them).
+
+On Linux each script also runs in a **sandbox** (on by default, `--no-sandbox` to disable): it is
+started with `no_new_privs`, so `sudo`/setuid binaries cannot raise it to root, and a seccomp filter
+refuses `bpf`, kernel-module loading, `mount`/`umount`, `ptrace`, `process_vm_readv` and
+`perf_event_open` with `EPERM`. Through seccomp user notification the guard sees each refused call
+and every `sudo`/`su`/`pkexec` exec, and reports them per package (WG010). Packages that genuinely
+need root at install time can be exempted with `--allow-privileged name1,name2`.
+
+| Rule | Detects |
+|---|---|
+| WG001 | **New eBPF program loaded during the job**, attributed to the install script that was running (IronWorm-style eBPF rootkits) |
+| WG002 | **Hidden process**: alive per the kernel (`kill -0`) but missing from, or masked in, `/proc` |
+| WG003 | Process that outlived its install script (daemonised implant) |
+| WG004 | Job process with a missing/changed `RUNNER_TRACKING_ID`: escapes runner cleanup and persists on self-hosted runners |
+| WG005 | Persistence: shell rc, `ld.so.preload`, cron, systemd, sudoers, `~/.npmrc`, `authorized_keys`, git hooks |
+| WG006 | Files next to `Runner.Worker` / `Runner.Listener` modified |
+| WG007 | Install script ran with secrets in its environment |
+| WG008 | New long-running process after the job's steps |
+| WG010 | **Install script tried a privileged operation** (sudo, eBPF, kernel module, mount, reading another process' memory) and the sandbox refused it |
+| WG009 | Kernel lockdown off: root (passwordless sudo on CI) can load eBPF freely |
+
+Try it: `lab/guard/run.sh` installs an **inert** lab package that loads a do-nothing eBPF program,
+hides its holder process with a bind mount, leaves a `sleep` outside runner cleanup and touches
+`~/.bashrc`. CI runs it on every push (`guard-lab` job) twice: with `--no-sandbox` it must detect
+WG001–WG005, with the default sandbox the sudo step must be refused (WG010) so no eBPF program is
+loaded and nothing is hidden. It also checks that installing
+`esbuild`, `bcrypt` and `core-js` raises nothing. Linux for BPF/process checks; macOS gets
+attribution, scrubbing and persistence checks only.
 
 ## Limitations (v0.1)
 

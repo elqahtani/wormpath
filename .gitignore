@@ -4,3 +4,6 @@ corpus/
 *.jsonl
 wormpath-canary/
 dist/
+guard-report.json
+wormpath-baseline.json
+wormpath-guard.jsonl

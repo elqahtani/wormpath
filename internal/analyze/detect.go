@@ -123,6 +123,14 @@ func has(words []string, flags ...string) bool {
 
 // pythonModule turns `python -m pip install x` into `pip install x`.
 func normalizePython(words []string) []string {
+	// `wormpath guard npm [flags] -- <npm args>` still runs install scripts (guarded): treat as npm.
+	if len(words) >= 3 && strings.HasSuffix(strings.Trim(words[0], `"'`), "wormpath") && words[1] == "guard" && words[2] == "npm" {
+		for i := 3; i < len(words); i++ {
+			if words[i] == "--" && i+1 < len(words) {
+				return append([]string{"npm"}, words[i+1:]...)
+			}
+		}
+	}
 	if len(words) >= 3 && (strings.HasPrefix(words[0], "python") || words[0] == "py") && words[1] == "-m" {
 		return words[2:]
 	}

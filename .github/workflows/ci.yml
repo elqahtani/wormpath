@@ -43,3 +43,50 @@ jobs:
         with:
           path: .
           fail-on: high
+
+  guard-lab:
+    # Runs the inert IronWorm-style lab package through `wormpath guard` on a real runner
+    # (passwordless sudo, Runner.Worker, RUNNER_TRACKING_ID) and asserts every behaviour is caught.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: |
+          go build -trimpath -o bin/wormpath ./cmd/wormpath
+          go build -trimpath -o bin/bpfload ./lab/guard/bpfload
+      - name: Guard lab (detect only, --no-sandbox)
+        run: |
+          set +e
+          GUARD_FLAGS=--no-sandbox ./lab/guard/run.sh
+          code=$?
+          set -e
+          test "$code" -eq 3 || { echo "guard check should exit 3, got $code"; exit 1; }
+          for r in WG001 WG002 WG003 WG004 WG005; do
+            jq -e --arg r "$r" '.findings | any(.rule == $r)' guard-report.json > /dev/null || { echo "missing $r"; exit 1; }
+          done
+          jq -e '.findings[] | select(.rule=="WG001") | .package | test("wormpath-lab-evil-pkg")' guard-report.json
+          ./lab/guard/cleanup.sh
+      - name: Guard lab (default sandbox refuses sudo, eBPF and mounts)
+        run: |
+          set +e
+          ./lab/guard/run.sh
+          code=$?
+          set -e
+          test "$code" -eq 3 || { echo "guard check should exit 3, got $code"; exit 1; }
+          jq -e '.findings | any(.rule == "WG010" and (.package | test("wormpath-lab-evil-pkg")))' guard-report.json > /dev/null || { echo "missing WG010"; exit 1; }
+          for r in WG001 WG002; do
+            if jq -e --arg r "$r" '.findings | any(.rule == $r)' guard-report.json > /dev/null; then echo "$r should have been prevented by the sandbox"; exit 1; fi
+          done
+      - name: Clean install must not trip the guard
+        run: |
+          ./lab/guard/cleanup.sh
+          mkdir -p /tmp/clean && cd /tmp/clean
+          echo '{"name":"clean","version":"1.0.0","private":true}' > package.json
+          sudo -n --preserve-env=RUNNER_TRACKING_ID,GITHUB_WORKSPACE "$GITHUB_WORKSPACE/bin/wormpath" guard snapshot --out base.json
+          "$GITHUB_WORKSPACE/bin/wormpath" guard npm --log g.jsonl -- install esbuild bcrypt core-js --no-audit --no-fund
+          sudo -n --preserve-env=RUNNER_TRACKING_ID,GITHUB_WORKSPACE "$GITHUB_WORKSPACE/bin/wormpath" guard check --baseline base.json --scripts g.jsonl --fail-on high
