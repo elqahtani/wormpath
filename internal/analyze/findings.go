@@ -48,6 +48,12 @@ var Rules = []Rule{
 	{"WP010", "GITHUB_TOKEN permissions undeclared in a job running dependency code",
 		"Without a `permissions:` block the token inherits the repository default, which is write-all on many older repositories and organisations.",
 		"Add `permissions: contents: read` at workflow level and grant extra scopes per job only where needed."},
+	{"WP011", "Pwn request: outsider-triggered workflow checks out untrusted code with secrets",
+		"The workflow runs on a trigger an external contributor controls (pull_request_target / workflow_run) and checks out the pull request's head — attacker-controlled code — in a job that holds secrets, OIDC or write permissions. Unlike a fork `pull_request` run (read-only, no secrets), these events run in the base-repo context, so the untrusted code can read the credentials. This is the 'pwn request' class behind the tj-actions and many Actions supply-chain compromises.",
+		"Never check out and build/run PR head code in a workflow that has secrets. Split it: a `pull_request` (fork-safe, no secrets) job builds/tests the untrusted code; a separate trusted job handles anything needing secrets using only data (not code) from the PR. If the PR code must run with secrets, gate it behind an approval `environment` AND pin the exact reviewed SHA."},
+	{"WP012", "TOCTOU: comment/label-gated privileged job checks out a mutable PR ref",
+		"A privileged job (secrets / OIDC / write) is triggered or authorized by a maintainer comment or label, but then checks out a pull-request head that is resolved at run time (from an earlier job's output, a `pull/<N>/head` fetch, or the head ref) rather than the exact SHA the maintainer reviewed. An attacker can push a new commit after the authorizing comment but before the checkout, so unreviewed code runs with the credential. WormPath cannot see authorization logic that lives in shell scripts, so verify the gate; the risk is the mutable ref itself.",
+		"Bind execution to the exact SHA that was present when the maintainer authorized it (e.g. require the reviewed 40-hex SHA in the command and abort unless it equals the fetched head). Never trust the git committer/author date as a push time. Prefer a label event payload's head SHA, pinned immediately, with the label removed on every new commit."},
 }
 
 // RuleByID returns a rule.
@@ -241,6 +247,9 @@ func Findings(repos []*model.Repo, jobs []*JobAnalysis, g *Graph) []Finding {
 		to := g.Node(e.To)
 		add(rule, "medium", ja, 0, fmt.Sprintf("%s → %s %s: %s", ja.Job.ID, to.Sub, to.Label, e.Detail))
 	}
+
+	// WP011 / WP012: outsider-triggerable code execution and comment/label TOCTOU.
+	out = append(out, OutsiderFindings(jobs)...)
 
 	// WP009 per repo that runs dependency code.
 	for _, r := range repos {

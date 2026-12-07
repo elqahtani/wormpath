@@ -1,0 +1,18 @@
+# DEMO (intentionally vulnerable): pwn request.
+name: e2e
+on:
+  pull_request_target:
+    types: [opened, synchronize]
+permissions:
+  contents: read
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    environment: ci
+    env:
+      AWS_ROLE: ${{ secrets.AWS_DEPLOY_ROLE }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - run: npm ci && npm test

@@ -1,0 +1,24 @@
+# DEMO (intentionally vulnerable): comment-gated TOCTOU (GDC-shaped).
+name: integration
+on:
+  issue_comment:
+    types: [created]
+jobs:
+  precheck:
+    runs-on: ubuntu-latest
+    outputs:
+      pr_head_sha: ${{ steps.gate.outputs.sha }}
+    steps:
+      - id: gate
+        run: echo "sha=deadbeef" >> "$GITHUB_OUTPUT"
+  integration:
+    needs: [precheck]
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.precheck.outputs.pr_head_sha }}
+      - run: ./scripts/run.sh
+        env:
+          SA_KEY: ${{ secrets.STAGING_SA_KEY }}
