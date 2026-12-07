@@ -4,7 +4,10 @@
 // between the start and the end of a job.
 package guard
 
-import "time"
+import (
+	"fmt"
+	"time"
+)
 
 // Snapshot is the observable state of a host at one point in time.
 type Snapshot struct {
@@ -94,6 +97,15 @@ type Attempt struct {
 	Syscall string `json:"syscall"`
 	Action  string `json:"action"`
 	Detail  string `json:"detail"`
+	Count   int    `json:"count,omitempty"` // repeats of the same attempt (loaders retry)
+}
+
+// Times renders the repeat count for reports ("" for a single attempt).
+func (a Attempt) Times() string {
+	if a.Count > 1 {
+		return fmt.Sprintf(" (x%d)", a.Count)
+	}
+	return ""
 }
 
 // Label renders pkg@version (event).

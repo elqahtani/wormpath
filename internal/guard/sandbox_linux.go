@@ -279,7 +279,15 @@ func (s *sandbox) serve() {
 func (s *sandbox) record(a Attempt) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	for i := range s.attempts {
+		p := &s.attempts[i]
+		if p.PID == a.PID && p.Comm == a.Comm && p.Syscall == a.Syscall && p.Detail == a.Detail {
+			p.Count++
+			return
+		}
+	}
 	if len(s.attempts) < 200 {
+		a.Count = 1
 		s.attempts = append(s.attempts, a)
 	}
 }
