@@ -105,7 +105,7 @@ func Check(in CheckInput) []Finding {
 		for _, a := range s.Attempts {
 			out = append(out, Finding{Rule: "WG010", Severity: "high", Title: "Install script attempted a privileged operation (blocked)",
 				Package: s.Label(), Detail: fmt.Sprintf("%s %s", s.Label(), a.Detail),
-				Evidence: []string{fmt.Sprintf("pid %d %s: %s → %s", a.PID, a.Comm, a.Syscall, a.Action)}})
+				Evidence: []string{fmt.Sprintf("pid %d %s: %s → %s%s", a.PID, a.Comm, a.Syscall, a.Action, a.Times())}})
 		}
 		for _, fc := range s.FileChanges {
 			out = append(out, Finding{Rule: "WG005", Severity: "high", Title: "Persistence file changed",

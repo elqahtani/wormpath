@@ -89,7 +89,7 @@ func WriteScriptsSummary(w io.Writer, runs []ScriptRun) {
 			notes = append(notes, fc.Change+" "+fc.Path)
 		}
 		for _, a := range s.Attempts {
-			notes = append(notes, "BLOCKED: "+a.Detail)
+			notes = append(notes, "BLOCKED: "+a.Detail+a.Times())
 		}
 		if s.ExitCode != 0 {
 			notes = append(notes, fmt.Sprintf("exit %d", s.ExitCode))

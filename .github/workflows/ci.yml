@@ -87,6 +87,17 @@ jobs:
           # systemd may load its own cgroup programs during the job (reported as low); only lab activity counts here.
           if jq -e '.findings | any(.rule == "WG001" and .severity == "critical")' guard-report.json > /dev/null; then echo "eBPF load should have been prevented by the sandbox"; exit 1; fi
           if jq -e '.findings | any(.rule == "WG002")' guard-report.json > /dev/null; then echo "process hiding should have been prevented by the sandbox"; exit 1; fi
+      - name: Guard lab as root (sandbox refuses the bpf syscall itself)
+        run: |
+          ./lab/guard/cleanup.sh
+          set +e
+          sudo --preserve-env=RUNNER_TRACKING_ID,GITHUB_WORKSPACE,GITHUB_ACTIONS,PATH ./lab/guard/run.sh
+          code=$?
+          set -e
+          test "$code" -eq 3 || { echo "guard check should exit 3, got $code"; exit 1; }
+          jq -e '.findings | any(.rule == "WG010" and (.detail | test("eBPF")))' guard-report.json > /dev/null || { echo "bpf() was not refused"; exit 1; }
+          if jq -e '.findings | any((.rule == "WG001" and .severity == "critical") or .rule == "WG002")' guard-report.json > /dev/null; then echo "root install escaped the sandbox"; exit 1; fi
+          sudo ./lab/guard/cleanup.sh
       - name: Clean install must not trip the guard
         run: |
           ./lab/guard/cleanup.sh
