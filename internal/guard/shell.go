@@ -172,7 +172,7 @@ func RunShell(args []string) int {
 	}
 	if len(run.Survivors) > 0 && os.Getenv(KillEnv) == "1" {
 		for _, p := range run.Survivors {
-			_ = syscall.Kill(p.PID, syscall.SIGKILL)
+			killPID(p.PID)
 		}
 		run.Killed = true
 	}
@@ -203,9 +203,8 @@ func appendJSONL(path string, v any) error {
 		return err
 	}
 	defer f.Close()
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err == nil {
-		defer syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
-	}
+	unlock := lockFile(f)
+	defer unlock()
 	_, err = f.Write(append(b, '\n'))
 	return err
 }
