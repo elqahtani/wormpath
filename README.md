@@ -115,6 +115,10 @@ See [`examples/wormpath.yml`](examples/wormpath.yml).
 | WP008 | Self-hosted runner shared between dependency-executing and publishing jobs |
 | WP009 | No release-age cooldown for Renovate/Dependabot updates |
 | WP010 | GITHUB_TOKEN permissions undeclared in a job running dependency code |
+| WP011 | Pwn request: an outsider-triggered workflow (`pull_request_target` / `workflow_run`) checks out the PR head and runs it in a job with secrets, OIDC or write permissions |
+| WP012 | TOCTOU: a comment/label-gated privileged job checks out a pull-request head resolved at run time (gate output, `pull/<N>/head` fetch, or head ref) instead of the exact reviewed SHA |
+
+WP001–WP010 are the **latent** class: they only bite once a dependency is compromised (the Shai-Hulud / IronWorm model). WP011–WP012 are the **outsider-triggerable** class: an external contributor needs only an open pull request — no dependency compromise and (WP011) no maintainer approval of their code. The latter is what bug-bounty programs such as Google OSS VRP actually pay for. WormPath cannot see authorization logic that lives in shell scripts or job `if:` conditions, so WP011/WP012 flag the dangerous shape and ask you to verify the gate.
 
 Details that matter:
 
