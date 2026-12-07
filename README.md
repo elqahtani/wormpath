@@ -92,7 +92,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: elqahtani/wormpath@v0.1.1
+      - uses: elqahtani/wormpath@v0.2.0
         with:
           path: .            # repo dir, or a dir of repos
           fail-on: critical  # critical | high | medium | low | none

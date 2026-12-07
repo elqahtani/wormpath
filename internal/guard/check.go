@@ -39,9 +39,18 @@ func Check(in CheckInput) []Finding {
 				f.Package = s.Label()
 				f.Detail += ", loaded while " + s.Label() + " was running"
 				f.Evidence = append(f.Evidence, "script: "+trim(s.Command, 120))
-			} else if p.LoadBootNS > 0 && b.BootNS > 0 && c.BootNS > 0 {
-				f.Evidence = append(f.Evidence, fmt.Sprintf("loaded %.1fs after baseline, outside any recorded install script",
-					float64(p.LoadBootNS-b.BootNS)/1e9))
+			} else {
+				if p.LoadBootNS > 0 && b.BootNS > 0 && c.BootNS > 0 {
+					f.Evidence = append(f.Evidence, fmt.Sprintf("loaded %.1fs after baseline, outside any recorded install script",
+						float64(p.LoadBootNS-b.BootNS)/1e9))
+				}
+				if looksLikeSystemd(p) {
+					// systemd attaches these when a unit with IPAddressDeny=, DeviceAllow=, RestrictFileSystems=
+					// etc. starts. Names can be copied, so only programs outside every install script are downgraded.
+					f.Severity = "low"
+					f.Title = "New eBPF program loaded during the job (systemd unit sandboxing)"
+					f.Evidence = append(f.Evidence, "name and type match systemd's cgroup/LSM programs")
+				}
 			}
 			out = append(out, f)
 		}
@@ -187,6 +196,14 @@ func ancestorSet(procs []Proc, pid int) map[int]bool {
 		out[cur] = true
 	}
 	return out
+}
+
+// looksLikeSystemd: cgroup/LSM programs systemd loads for unit sandboxing (sd_fw_ingress,
+// sd_fw_egress, sd_devices, sd_bind4, sd_restrictif_i, restrict_filesy...).
+func looksLikeSystemd(p BPFProg) bool {
+	named := strings.HasPrefix(p.Name, "sd_") || strings.HasPrefix(p.Name, "restrict_")
+	typed := strings.HasPrefix(p.Type, "CGroup") || p.Type == "LSM"
+	return named && typed
 }
 
 // isKernelThread: kernel threads have no exe and are children of kthreadd (pid 2).

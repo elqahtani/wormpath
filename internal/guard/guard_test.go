@@ -55,7 +55,9 @@ func TestCheckAttributesBPFToScript(t *testing.T) {
 		BPF: []BPFProg{{ID: 1, Name: "systemd"}}}
 	cur := &Snapshot{Platform: "linux", Lockdown: "integrity", BootNS: 9000,
 		BPF: []BPFProg{{ID: 1, Name: "systemd"}, {ID: 7, Name: "lab_implant", LoadBootNS: 5000, UID: 0},
-			{ID: 8, Name: "later", LoadBootNS: 8000, UID: 0}}}
+			{ID: 8, Name: "later", LoadBootNS: 8000, UID: 0},
+			{ID: 9, Name: "sd_fw_egress", Type: "CGroupSKB", LoadBootNS: 8500, UID: 0},
+			{ID: 10, Name: "sd_fw_ingress", Type: "CGroupSKB", LoadBootNS: 5500, UID: 0}}}
 	scripts := []ScriptRun{{Package: "evil", Version: "1.0.0", Event: "preinstall", StartBootNS: 4000, EndBootNS: 6000}}
 	fs := Check(CheckInput{Baseline: base, Current: cur, Scripts: scripts})
 	var hit, other *Finding
@@ -72,6 +74,17 @@ func TestCheckAttributesBPFToScript(t *testing.T) {
 	}
 	if other == nil || other.Package != "" {
 		t.Fatalf("program outside script windows must not be attributed: %+v", other)
+	}
+	for _, f := range fs {
+		if f.Rule != "WG001" {
+			continue
+		}
+		if strings.Contains(f.Detail, "sd_fw_egress") && f.Severity != "low" {
+			t.Fatalf("systemd program outside install scripts should be low: %+v", f)
+		}
+		if strings.Contains(f.Detail, "sd_fw_ingress") && f.Severity != "critical" {
+			t.Fatalf("systemd-looking program loaded during an install script must stay critical: %+v", f)
+		}
 	}
 	if rules(fs)["WG009"] != 0 {
 		t.Fatal("lockdown=integrity must not raise WG009")

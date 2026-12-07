@@ -69,7 +69,7 @@ jobs:
           for r in WG001 WG002 WG003 WG004 WG005; do
             jq -e --arg r "$r" '.findings | any(.rule == $r)' guard-report.json > /dev/null || { echo "missing $r"; exit 1; }
           done
-          jq -e '.findings[] | select(.rule=="WG001") | .package | test("wormpath-lab-evil-pkg")' guard-report.json
+          jq -e '.findings | any(.rule == "WG001" and .severity == "critical" and ((.package // "") | test("wormpath-lab-evil-pkg")))' guard-report.json > /dev/null || { echo "WG001 not attributed to the lab package"; exit 1; }
           ./lab/guard/cleanup.sh
       - name: Guard lab (default sandbox refuses sudo, eBPF and mounts)
         run: |
@@ -79,9 +79,9 @@ jobs:
           set -e
           test "$code" -eq 3 || { echo "guard check should exit 3, got $code"; exit 1; }
           jq -e '.findings | any(.rule == "WG010" and (.package | test("wormpath-lab-evil-pkg")))' guard-report.json > /dev/null || { echo "missing WG010"; exit 1; }
-          for r in WG001 WG002; do
-            if jq -e --arg r "$r" '.findings | any(.rule == $r)' guard-report.json > /dev/null; then echo "$r should have been prevented by the sandbox"; exit 1; fi
-          done
+          # systemd may load its own cgroup programs during the job (reported as low); only lab activity counts here.
+          if jq -e '.findings | any(.rule == "WG001" and .severity == "critical")' guard-report.json > /dev/null; then echo "eBPF load should have been prevented by the sandbox"; exit 1; fi
+          if jq -e '.findings | any(.rule == "WG002")' guard-report.json > /dev/null; then echo "process hiding should have been prevented by the sandbox"; exit 1; fi
       - name: Clean install must not trip the guard
         run: |
           ./lab/guard/cleanup.sh
